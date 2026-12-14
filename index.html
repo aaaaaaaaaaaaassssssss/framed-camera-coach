@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <!-- avoid-ai-design-ignore-file: K7 -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050505">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="An AI camera coach that helps you find the frame.">
+  <title>Frame — Camera coach</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23222320'/%3E%3Cpath d='M15 15h13M15 15v13m34-13H36m13 0v13M15 49h13M15 49V36m34 13H36m13 0V36' fill='none' stroke='%23ffd51f' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <main class="camera" aria-label="Frame camera">
+    <div class="viewfinder" id="viewfinder">
+      <video id="cam" playsinline muted autoplay aria-label="Live camera preview"></video>
+      <canvas id="ov" aria-hidden="true"></canvas>
+      <div class="thirds-grid" aria-hidden="true"></div>
+    </div>
+
+    <header class="topbar">
+      <a class="wordmark" id="homeBtn" href="#home" aria-label="Close camera and return to Frame home">frame<span>.</span></a>
+      <div class="live-controls" id="liveControls" hidden>
+        <button class="camera-control" id="ratioBtn" aria-label="Change aspect ratio">3:4⌄</button>
+        <button class="camera-control" id="flashBtn" aria-label="Flash unavailable" title="Flash is not supported by this browser" disabled>ϟ</button>
+        <button class="camera-control" id="settingsBtn" aria-label="Open settings" title="Settings">•••</button>
+      </div>
+    </header>
+
+    <section class="intro" id="intro">
+      <div class="hero-copy">
+        <p class="eyebrow">A camera coach for everyday scenes</p>
+        <h1>Find the<br>frame.</h1>
+        <p class="intro-copy">A second eye for where to stand, what to include, and when to take the shot.</p>
+        <button class="start-button" id="startBtn">
+          <span class="camera-mark" aria-hidden="true"></span>
+          Open camera
+        </button>
+        <p class="start-note">Your camera stays off until you open it.</p>
+      </div>
+
+      <figure class="composition-study">
+        <div class="study-image">
+          <svg viewBox="0 0 760 500" role="img" aria-labelledby="studyTitle studyDescription" preserveAspectRatio="xMidYMid slice">
+            <title id="studyTitle">Illustrated landscape with a suggested portrait frame</title>
+            <desc id="studyDescription">A quiet coastal scene with a guide rectangle showing one possible composition.</desc>
+            <rect width="760" height="500" fill="#84908b"/>
+            <path d="M0 0h760v171c-86 12-149 2-236-9-112-14-171 31-266 19C161 168 85 144 0 166z" fill="#b5b4a9"/>
+            <circle cx="565" cy="119" r="47" fill="#d9b786"/>
+            <path d="m0 260 98-78 86 55 124-117 108 112 83-69 99 79 92-50 70 41v267H0z" fill="#59675f"/>
+            <path d="m0 318 127-77 108 43 108-56 105 85 106-45 95 43 111-64v253H0z" fill="#8a806b"/>
+            <path d="M0 347c104-27 188-8 279 17 106 29 203 18 287-5 79-22 135-29 194-4v145H0z" fill="#536c6a"/>
+            <path d="M0 403c84-17 153-2 226 13m68-5c66 13 113 12 171-1m81 3c54-16 113-20 177-6" fill="none" stroke="#b3b4a0" stroke-opacity=".48" stroke-width="3"/>
+            <g fill="none" stroke="#f4f0e5" stroke-opacity=".48" stroke-width="1.5">
+              <path d="M286 92v310M475 92v310M160 195h441M160 299h441"/>
+            </g>
+            <rect x="160" y="92" width="441" height="310" rx="1" fill="none" stroke="#f4f0e5" stroke-width="3"/>
+            <g fill="none" stroke="#fffaf0" stroke-width="6" stroke-linecap="square">
+              <path d="M160 126V92h34M567 92h34v34M160 368v34h34M567 402h34v-34"/>
+            </g>
+            <rect x="28" y="28" width="165" height="34" rx="17" fill="#242622" fill-opacity=".72"/>
+            <circle cx="47" cy="45" r="4" fill="#d9b786"/>
+            <text x="60" y="50" fill="#f3f0e6" font-family="Arial, sans-serif" font-size="12" letter-spacing="1.2">EXAMPLE FRAME</text>
+          </svg>
+        </div>
+        <figcaption class="study-caption">
+          <span>One scene. One possible frame.</span>
+          <span class="study-type">Illustrative composition</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="feature-strip" aria-label="What you can do">
+      <article class="feature-item">
+        <h2>Read the scene</h2>
+        <p>Get a suggested frame and a practical note on where to move.</p>
+      </article>
+      <article class="feature-item">
+        <h2>Place your own</h2>
+        <p>Draw a guide around the detail you want to keep.</p>
+      </article>
+      <article class="feature-item">
+        <h2>Take the shot</h2>
+        <p>Line it up in the viewfinder, then capture the moment.</p>
+      </article>
+    </section>
+
+    <div class="top-note" id="topNote" hidden><span>Find a frame to scan this scene</span></div>
+
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+
+    <footer class="toolbar" id="toolbar" hidden>
+      <div class="zoom-row" id="zoomRow" aria-label="Zoom"></div>
+      <div class="camera-actions">
+        <button class="secondary-camera-action" id="timerBtn" aria-label="Set self timer">◷</button>
+        <button class="shutter-button" id="captureBtn" aria-label="Take photo"><span></span></button>
+        <button class="secondary-camera-action" id="switchBtn" aria-label="Switch camera">↻</button>
+      </div>
+      <button class="scan-button" id="scanBtn">
+        <svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 13.8 9l6.1 3-6.1 1.8-1.8 6.2L10.2 14 4 12l6.2-3L12 2.8Z"/></svg>
+        <span class="scan-label">Find a frame</span>
+      </button>
+      <button class="draw-toggle" id="drawBtn" aria-pressed="false"><span id="drawLabel">My frame</span></button>
+    </footer>
+
+    <section class="edit-screen" id="editScreen" aria-label="Photo editor" hidden>
+      <header class="edit-header">
+        <button class="camera-control" id="editBack" aria-label="Back to camera">‹</button>
+        <span>Edit photo</span>
+        <span aria-hidden="true"></span>
+      </header>
+      <div class="edit-preview"><img id="editImage" alt="Captured photo preview"><div id="frameOverlay"></div></div>
+      <nav class="edit-tabs" aria-label="Editing tools">
+        <button class="edit-tab is-selected" data-tab="looks">Looks</button>
+        <button class="edit-tab" data-tab="adjust">Adjust</button>
+        <button class="edit-tab" data-tab="effects">Effects</button>
+        <button class="edit-tab" data-tab="frames">Frames</button>
+      </nav>
+      <div class="edit-options" id="editOptions"></div>
+      <div class="edit-actions">
+        <button class="text-button" id="discardEdit">Retake</button>
+        <button class="save-edit" id="saveEditBottom">Save photo</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settingsPanel" aria-labelledby="settingsTitle">
+    <form method="dialog" class="settings-sheet">
+      <div class="sheet-heading">
+        <div>
+          <p class="eyebrow">Your camera</p>
+          <h2 id="settingsTitle">Settings</h2>
+        </div>
+        <button class="icon-button close-button" value="cancel" aria-label="Close settings">×</button>
+      </div>
+      <label for="keyInput">OpenRouter API key</label>
+      <input id="keyInput" type="password" placeholder="Paste your key" autocomplete="off" spellcheck="false">
+      <p class="privacy-note">Your key stays in this browser session and is sent with scan requests to OpenRouter. The routed model provider receives the image; free model availability can change.</p>
+      <div class="sheet-actions">
+        <button class="save-button" id="keySave" type="button">Save key</button>
+        <button class="text-button" id="keyClear" type="button">Clear</button>
+      </div>
+      <p class="privacy-note">Each scan sends one still image from your camera to the selected AI provider. Avoid scanning sensitive scenes.</p>
+    </form>
+  </dialog>
+
+  <script src="app.js?v=4"></script>
+</body>
+</html>
