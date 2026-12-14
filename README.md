@@ -37,6 +37,8 @@ Surge offers free HTTPS static hosting. Publishing requires a Surge account:
 - The "Open camera" button requests permission from a user gesture.
 - Camera controls depend on browser/device support: zoom and torch are enabled only when the camera exposes them.
 - Captured photos open in the local editor before saving; edits are rendered into the downloaded JPEG.
-- AI and manual frame guides crop the saved photo to the shown box. The guide is a fixed viewfinder overlay, not a persistent object tracker, so the app does not automatically follow a moving subject or trigger capture.
+- After the first AI suggestion, a small on-device image-patch tracker follows visible texture without more model calls. It can lose lock on blur, low-texture scenes, or fast movement; scan again to reacquire.
+- AI and manual frame guides crop the saved photo to the shown box. When camera hardware exposes zoom, the app attempts optical zoom after the tracked frame is centered; capture remains manual. Otherwise the saved crop is digital.
+- Likes/dislikes store only frame counts and crop geometry locally; a short preference summary is included in future OpenRouter prompts. No rating photos are saved.
 - Photos are downloaded to the device; browser camera/Photos integration differs from a native iOS app.
 - The AI guide is a suggestion, not an objectively correct composition.

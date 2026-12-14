@@ -21,6 +21,7 @@ const state = {
   frameW: 0,
   frameH: 0,
   rect: null,
+  target: null,
   manualRect: null,
   drawMode: false,
   key: restoreKey(),
@@ -30,6 +31,10 @@ const state = {
   timer: 0,
   torch: false,
   photo: null,
+  photoRect: null,
+  photoRated: false,
+  tracker: null,
+  suggestedFrame: null,
   edit: { look: "original", brightness: 100, contrast: 100, warmth: 0, effect: "none", frame: "none" },
 };
 
@@ -152,7 +157,9 @@ function drawRects() {
     const rect = rectToDisplay(state.rect);
     if (rect) {
       const origin = { x: width / 2, y: height / 2 };
-      const target = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      const target = state.target
+        ? rectToDisplay({ x: state.target.x, y: state.target.y, width: 0, height: 0 })
+        : { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
       const dx = target.x - origin.x;
       const dy = target.y - origin.y;
       const distance = Math.hypot(dx, dy);
@@ -182,6 +189,18 @@ function drawRects() {
         state.ctx.lineTo(end.x - 8 * Math.cos(angle + .55), end.y - 8 * Math.sin(angle + .55));
         state.ctx.closePath();
         state.ctx.fill();
+        state.ctx.restore();
+      }
+      if (state.target) {
+        const point = rectToDisplay({ x: state.target.x, y: state.target.y, width: 0, height: 0 });
+        state.ctx.save();
+        state.ctx.fillStyle = "#ffd51f";
+        state.ctx.strokeStyle = "#171717";
+        state.ctx.lineWidth = 2;
+        state.ctx.beginPath();
+        state.ctx.arc(point.x, point.y, 4, 0, Math.PI * 2);
+        state.ctx.fill();
+        state.ctx.stroke();
         state.ctx.restore();
       }
       state.ctx.save();
@@ -263,6 +282,146 @@ function updateZoomControls() {
   });
 }
 
+function stopTargetTracking() {
+  if (state.tracker?.raf) cancelAnimationFrame(state.tracker.raf);
+  state.tracker = null;
+}
+
+async function zoomToTrackedFrame(tracker, rect) {
+  if (tracker.zoomRequested) return false;
+  tracker.zoomRequested = true;
+  const track = state.stream?.getVideoTracks()[0];
+  if (!track?.getCapabilities || !track.applyConstraints) return false;
+  const capabilities = track.getCapabilities();
+  const current = track.getSettings?.().zoom || 1;
+  const displayed = rectToDisplay(rect);
+  const target = FrameTracker.zoomForFrame(
+    current, capabilities.zoom, displayed.width, displayed.height,
+    state.overlay.clientWidth, state.overlay.clientHeight,
+  );
+  if (!target) return false;
+  try {
+    await track.applyConstraints({ advanced: [{ zoom: target }] });
+    if (state.tracker !== tracker) return false;
+    const zoomFactor = target / current;
+    const rectCenterX = state.rect.x + state.rect.width / 2;
+    const rectCenterY = state.rect.y + state.rect.height / 2;
+    state.rect = {
+      x: 0.5 + (rectCenterX - 0.5) * zoomFactor - state.rect.width * zoomFactor / 2,
+      y: 0.5 + (rectCenterY - 0.5) * zoomFactor - state.rect.height * zoomFactor / 2,
+      width: state.rect.width * zoomFactor,
+      height: state.rect.height * zoomFactor,
+    };
+    state.target = {
+      x: 0.5 + (state.target.x - 0.5) * zoomFactor,
+      y: 0.5 + (state.target.y - 0.5) * zoomFactor,
+    };
+    drawRects();
+    updateZoomControls();
+    startTargetTracking(state.rect, state.target, true);
+    setStatus("Zoomed to the guide. Capture when the framing looks right.");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function trackingFrame(now) {
+  const tracker = state.tracker;
+  if (!tracker || !state.stream) return;
+  tracker.raf = requestAnimationFrame(trackingFrame);
+  if (now - tracker.lastTime < 80 || state.video.readyState < 2) return;
+  tracker.lastTime = now;
+  tracker.ctx.drawImage(state.video, 0, 0, tracker.width, tracker.height);
+  const pixels = tracker.ctx.getImageData(0, 0, tracker.width, tracker.height);
+  const gray = FrameTracker.grayscale(pixels.data);
+  const match = FrameTracker.trackTemplate(
+    gray, tracker.width, tracker.height, tracker.template, tracker.point, 18,
+  );
+  if (!match || match.score < 0.58) {
+    tracker.misses++;
+    if (tracker.misses >= 5) {
+      stopTargetTracking();
+      setStatus("Target lost. Hold steady and scan again.");
+    }
+    return;
+  }
+  tracker.misses = 0;
+  tracker.point = { x: match.x, y: match.y };
+  const crop = viewfinderCrop();
+  const minX = crop.x / state.frameW;
+  const minY = crop.y / state.frameH;
+  const maxX = (crop.x + crop.width) / state.frameW - tracker.frame.width;
+  const maxY = (crop.y + crop.height) / state.frameH - tracker.frame.height;
+  const x = Math.max(minX, Math.min(maxX, tracker.frame.x + (match.x - tracker.anchor.x) / tracker.width));
+  const y = Math.max(minY, Math.min(maxY, tracker.frame.y + (match.y - tracker.anchor.y) / tracker.height));
+  state.rect = { ...tracker.frame, x, y };
+  state.target = {
+    x: tracker.target.x + (match.x - tracker.anchor.x) / tracker.width,
+    y: tracker.target.y + (match.y - tracker.anchor.y) / tracker.height,
+  };
+  state.suggestedFrame = { ...state.rect };
+  drawRects();
+
+  const displayed = rectToDisplay(state.rect);
+  const aimPoint = state.target
+    ? rectToDisplay({ x: state.target.x, y: state.target.y, width: 0, height: 0 })
+    : { x: displayed.x + displayed.width / 2, y: displayed.y + displayed.height / 2 };
+  const aligned = Math.abs(aimPoint.x - state.overlay.clientWidth / 2) < state.overlay.clientWidth * 0.06 &&
+    Math.abs(aimPoint.y - state.overlay.clientHeight / 2) < state.overlay.clientHeight * 0.06;
+  if (aligned !== tracker.aligned) {
+    tracker.aligned = aligned;
+    if (aligned) {
+      zoomToTrackedFrame(tracker, state.rect).then((zoomed) => {
+        if (!zoomed && state.tracker === tracker) setStatus("On target. Capture to save the exact yellow-frame crop.");
+      });
+    } else {
+      setStatus("Follow the yellow pointer to center the subject.");
+    }
+  }
+}
+
+function startTargetTracking(frame, target, alreadyZoomed = false) {
+  stopTargetTracking();
+  const scale = Math.min(240 / state.frameW, 240 / state.frameH);
+  const width = Math.max(32, Math.round(state.frameW * scale));
+  const height = Math.max(32, Math.round(state.frameH * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(state.video, 0, 0, width, height);
+  const gray = FrameTracker.grayscale(ctx.getImageData(0, 0, width, height).data);
+  const frameBounds = {
+    x: frame.x * width, y: frame.y * height,
+    width: frame.width * width, height: frame.height * height,
+  };
+  const focusWidth = Math.min(frameBounds.width, Math.max(28, frameBounds.width * 0.22));
+  const focusHeight = Math.min(frameBounds.height, Math.max(28, frameBounds.height * 0.22));
+  const targetX = target.x * width, targetY = target.y * height;
+  const focus = {
+    x: Math.max(frameBounds.x, Math.min(frameBounds.x + frameBounds.width - focusWidth, targetX - focusWidth / 2)),
+    y: Math.max(frameBounds.y, Math.min(frameBounds.y + frameBounds.height - focusHeight, targetY - focusHeight / 2)),
+    width: focusWidth, height: focusHeight,
+  };
+  const template = FrameTracker.selectTemplate(gray, width, height, focus, 17);
+  if (!template) {
+    setStatus("Keep the camera steady; this frame has little detail to track.");
+    return;
+  }
+  state.tracker = {
+    canvas, ctx, width, height, template, target: { ...target },
+    anchor: { x: template.x, y: template.y },
+    point: { x: template.x, y: template.y },
+    frame: { ...frame },
+    lastTime: 0,
+    misses: 0,
+    aligned: alreadyZoomed,
+    zoomRequested: alreadyZoomed,
+    raf: requestAnimationFrame(trackingFrame),
+  };
+}
+
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
     setStatus("Camera access isn't available here. Open this page in Safari over HTTPS.");
@@ -271,6 +430,7 @@ async function startCamera() {
   $("startBtn").disabled = true;
   setStatus("Opening camera…");
   try {
+    stopTargetTracking();
     state.torch = false;
     state.stream?.getTracks().forEach((track) => track.stop());
     state.stream = await navigator.mediaDevices.getUserMedia({
@@ -321,7 +481,40 @@ function parseModelReply(reply) {
   const right = Math.max(x, Math.min(1, r.x + r.width));
   const bottom = Math.max(y, Math.min(1, r.y + r.height));
   if (right - x < 0.03 || bottom - y < 0.03) throw new Error("The suggested frame was too small. Try scanning again.");
-  return { rect: { x, y, width: right - x, height: bottom - y }, advice: result.advice || "" };
+  const point = result.target;
+  const target = point && Number.isFinite(point.x) && Number.isFinite(point.y)
+    ? { x: Math.max(x, Math.min(right, point.x)), y: Math.max(y, Math.min(bottom, point.y)) }
+    : { x: (x + right) / 2, y: (y + bottom) / 2 };
+  return { rect: { x, y, width: right - x, height: bottom - y }, target, advice: result.advice || "" };
+}
+
+function readFramePreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("framed_feedback_v1") || "{}");
+    const finite = (key) => Number.isFinite(saved[key]) && saved[key] >= 0 ? saved[key] : 0;
+    return {
+      likes: finite("likes"),
+      dislikes: finite("dislikes"),
+      likedAspect: finite("likedAspect"),
+      likedArea: finite("likedArea"),
+      dislikedAspect: finite("dislikedAspect"),
+      dislikedArea: finite("dislikedArea"),
+    };
+  } catch {
+    return { likes: 0, dislikes: 0, likedAspect: 0, likedArea: 0, dislikedAspect: 0, dislikedArea: 0 };
+  }
+}
+
+function framePreferenceHint() {
+  const preferences = readFramePreferences();
+  const hints = [];
+  if (preferences.likes) {
+    hints.push(`The user has liked frames averaging aspect ${ (preferences.likedAspect / preferences.likes).toFixed(2) } and area ${Math.round(preferences.likedArea / preferences.likes * 100)}% of the image.`);
+  }
+  if (preferences.dislikes) {
+    hints.push(`The user has disliked frames averaging aspect ${(preferences.dislikedAspect / preferences.dislikes).toFixed(2)} and area ${Math.round(preferences.dislikedArea / preferences.dislikes * 100)}% of the image.`);
+  }
+  return hints.length ? `Treat these on-device framing preferences as a gentle tie-breaker, not a rule: ${hints.join(" ")}` : "";
 }
 
 async function scan() {
@@ -339,19 +532,21 @@ async function scan() {
   const button = $("scanBtn");
   button.disabled = true;
   button.querySelector(".scan-label").textContent = "Reading scene…";
+  stopTargetTracking();
   try {
     state.frameW = state.video.videoWidth;
     state.frameH = state.video.videoHeight;
     const crop = viewfinderCrop();
+    const scale = Math.min(1, 768 / Math.max(crop.width, crop.height));
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(crop.width);
-    canvas.height = Math.round(crop.height);
+    canvas.width = Math.round(crop.width * scale);
+    canvas.height = Math.round(crop.height * scale);
     canvas.getContext("2d").drawImage(
       state.video,
       crop.x, crop.y, crop.width, crop.height,
       0, 0, canvas.width, canvas.height,
     );
-    const image = canvas.toDataURL("image/jpeg", 0.78);
+    const image = canvas.toDataURL("image/jpeg", 0.68);
     setStatus("Finding a thoughtful composition…");
 
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -362,10 +557,12 @@ async function scan() {
       },
       body: JSON.stringify({
         model: "openrouter/free",
+        max_tokens: 180,
+        temperature: 0.2,
         messages: [
           { role: "system", content: "You are a thoughtful photography composition coach. Return only valid JSON with no markdown." },
           { role: "user", content: [
-            { type: "text", text: "Look at this live camera scene. Suggest one useful crop rectangle for a strong photograph. Return JSON exactly like {\"rectangle\":{\"x\":0.1,\"y\":0.1,\"width\":0.8,\"height\":0.8},\"advice\":\"Short practical camera-position advice.\"}. Coordinates are normalized 0..1 relative to the image, origin top-left. The rectangle must fit inside the image. Avoid claiming there is one objectively perfect composition." },
+            { type: "text", text: `Look at this live camera scene. Suggest one useful crop rectangle and one point on the main subject to track while the camera moves. Return JSON exactly like {"rectangle":{"x":0.1,"y":0.1,"width":0.8,"height":0.8},"target":{"x":0.5,"y":0.5},"advice":"Short practical camera-position advice."}. Coordinates are normalized 0..1 relative to the image, origin top-left. The rectangle must fit inside the image and target must lie on the main subject inside that rectangle. Avoid claiming there is one objectively perfect composition. ${framePreferenceHint()}` },
             { type: "image_url", image_url: { url: image } },
           ] },
         ],
@@ -383,10 +580,16 @@ async function scan() {
       width: parsed.rect.width * crop.width / state.frameW,
       height: parsed.rect.height * crop.height / state.frameH,
     };
+    state.target = {
+      x: (crop.x + parsed.target.x * crop.width) / state.frameW,
+      y: (crop.y + parsed.target.y * crop.height) / state.frameH,
+    };
     state.advice = parsed.advice;
     state.manualRect = null;
+    state.suggestedFrame = { ...state.rect };
     drawRects();
-    setStatus(`${parsed.advice ? `${parsed.advice} ` : ""}Aim the subject inside the yellow frame, then capture.`);
+    setStatus(`${parsed.advice ? `${parsed.advice} ` : ""}Follow the yellow pointer to center the subject.`);
+    startTargetTracking(state.rect, state.target);
   } catch (error) {
     setStatus(error?.message || "Scan failed. Check your connection and try again.");
   } finally {
@@ -431,12 +634,15 @@ state.overlay.addEventListener("pointercancel", () => { dragStart = null; });
 $("startBtn").addEventListener("click", startCamera);
 $("homeBtn").addEventListener("click", (event) => {
   event.preventDefault();
+  stopTargetTracking();
   if (state.stream) {
     state.stream.getTracks().forEach((track) => track.stop());
     state.stream = null;
   }
   state.video.srcObject = null;
   state.rect = null;
+  state.target = null;
+  state.suggestedFrame = null;
   state.manualRect = null;
   state.drawMode = false;
   state.overlay.classList.remove("draw-active");
@@ -483,8 +689,11 @@ $("flashBtn").addEventListener("click", async () => {
 });
 $("drawBtn").addEventListener("click", () => {
   if (state.drawMode) {
+    stopTargetTracking();
     state.manualRect = { x: 0.2, y: 0.2, width: 0.6, height: 0.6 };
     state.rect = null;
+    state.target = null;
+    state.suggestedFrame = null;
     state.drawMode = false;
     state.overlay.classList.remove("draw-active");
     $("drawBtn").setAttribute("aria-pressed", "false");
@@ -493,6 +702,11 @@ $("drawBtn").addEventListener("click", () => {
     setStatus("A centered guide is set. Move the camera to compose the shot.");
     return;
   }
+  stopTargetTracking();
+  state.rect = null;
+  state.target = null;
+  state.suggestedFrame = null;
+  drawRects();
   state.drawMode = true;
   state.overlay.classList.add("draw-active");
   $("drawBtn").setAttribute("aria-pressed", "true");
@@ -507,6 +721,7 @@ $("captureBtn").addEventListener("click", async () => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   }
+  stopTargetTracking();
   const captureMotion = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (captureMotion) {
     camera.classList.add("is-capturing");
@@ -522,10 +737,13 @@ $("captureBtn").addEventListener("click", async () => {
   canvas.height = Math.round(crop.height);
   canvas.getContext("2d").drawImage(state.video, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
   state.photo = canvas.toDataURL("image/jpeg", 0.94);
+  state.photoRect = state.suggestedFrame ? { ...state.rect } : null;
+  state.photoRated = false;
   state.edit = { look: "original", brightness: 100, contrast: 100, warmth: 0, effect: "none", frame: "none" };
   $("editImage").src = state.photo;
   renderEditOptions("looks");
   updateEditPreview();
+  renderFrameFeedback();
   setStatus("");
   setTimeout(() => {
     $("editScreen").hidden = false;
@@ -572,6 +790,40 @@ function renderEditOptions(tab) {
       state.edit[key] = button.dataset.choice; renderEditOptions(tab); updateEditPreview();
     }));
   }
+}
+function renderFrameFeedback() {
+  const preferences = readFramePreferences();
+  $("frameFeedback").hidden = !state.photoRect;
+  $("likeCount").textContent = String(preferences.likes);
+  $("dislikeCount").textContent = String(preferences.dislikes);
+  $("likeFrame").disabled = state.photoRated;
+  $("dislikeFrame").disabled = state.photoRated;
+  $("likeFrame").setAttribute("aria-pressed", String(state.photoRated === "like"));
+  $("dislikeFrame").setAttribute("aria-pressed", String(state.photoRated === "dislike"));
+}
+function rateFrame(liked) {
+  if (!state.photoRect || state.photoRated) return;
+  const preferences = readFramePreferences();
+  const area = state.photoRect.width * state.photoRect.height;
+  const aspect = state.photoRect.width / state.photoRect.height;
+  if (liked) {
+    preferences.likes++;
+    preferences.likedArea += area;
+    preferences.likedAspect += aspect;
+  } else {
+    preferences.dislikes++;
+    preferences.dislikedArea += area;
+    preferences.dislikedAspect += aspect;
+  }
+  try {
+    localStorage.setItem("framed_feedback_v1", JSON.stringify(preferences));
+  } catch {
+    setStatus("The rating could not be saved on this device.");
+    return;
+  }
+  state.photoRated = liked ? "like" : "dislike";
+  renderFrameFeedback();
+  setStatus("Thanks — your framing preference is saved on this device.");
 }
 document.querySelectorAll(".edit-tab").forEach((button) => button.addEventListener("click", () => renderEditOptions(button.dataset.tab)));
 function saveEditedPhoto() {
@@ -625,6 +877,8 @@ function saveEditedPhoto() {
   image.src = state.photo;
 }
 $("saveEditBottom").addEventListener("click", saveEditedPhoto);
+$("likeFrame").addEventListener("click", () => rateFrame(true));
+$("dislikeFrame").addEventListener("click", () => rateFrame(false));
 $("editBack").addEventListener("click", () => { $("editScreen").hidden = true; camera.classList.remove("is-editing"); setStatus(""); });
 $("discardEdit").addEventListener("click", () => { $("editScreen").hidden = true; camera.classList.remove("is-editing"); setStatus("Ready for another shot."); });
 $("settingsBtn").addEventListener("click", () => {
@@ -677,6 +931,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 window.addEventListener("pagehide", () => {
+  stopTargetTracking();
   state.stream?.getTracks().forEach((track) => track.stop());
 });
 window.addEventListener("resize", fitOverlay);

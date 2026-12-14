@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23222320'/%3E%3Cpath d='M15 15h13M15 15v13m34-13H36m13 0v13M15 49h13M15 49V36m34 13H36m13 0V36' fill='none' stroke='%23ffd51f' stroke-width='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <main class="camera" aria-label="Frame camera">
@@ -115,6 +115,19 @@
         <span aria-hidden="true"></span>
       </header>
       <div class="edit-preview"><img id="editImage" alt="Captured photo preview"><div id="frameOverlay"></div></div>
+      <section class="frame-feedback" id="frameFeedback" aria-label="Rate this frame suggestion" hidden>
+        <span>Did this framing help?</span>
+        <div class="feedback-votes">
+          <button type="button" class="feedback-button" id="likeFrame" aria-label="Like this frame">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3v4h5a3 3 0 0 1 3 3l-2 7a3 3 0 0 1-3 2H7"/></svg>
+            <span id="likeCount">0</span>
+          </button>
+          <button type="button" class="feedback-button" id="dislikeFrame" aria-label="Dislike this frame">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3v-4h5a3 3 0 0 0 3-3l-2-7a3 3 0 0 0-3-2H7"/></svg>
+            <span id="dislikeCount">0</span>
+          </button>
+        </div>
+      </section>
       <nav class="edit-tabs" aria-label="Editing tools">
         <button class="edit-tab is-selected" data-tab="looks">Looks</button>
         <button class="edit-tab" data-tab="adjust">Adjust</button>
@@ -143,6 +156,7 @@
       <label class="remember-key"><input id="rememberKey" type="checkbox"><span>Remember on this device</span></label>
       <p class="privacy-note">Unchecked keys stay in this browser session. When enabled, the key is saved only in this browser on this device; anyone with access to your unlocked browser may use it. It is never stored on this website's server.</p>
       <p class="privacy-note">The key is sent to OpenRouter only when you scan. The routed model provider receives the image; free model availability can change.</p>
+      <p class="privacy-note">Frame ratings stay on this device; a summary of your preferred crop shapes is included with future scan prompts. No rating photos are saved.</p>
       <div class="sheet-actions">
         <button class="save-button" id="keySave" type="button">Save key</button>
         <button class="text-button" id="keyClear" type="button">Clear</button>
@@ -151,6 +165,7 @@
     </form>
   </dialog>
 
-  <script src="app.js?v=6"></script>
+  <script src="tracking.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

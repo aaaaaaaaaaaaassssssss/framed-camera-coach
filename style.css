@@ -695,6 +695,34 @@ h2 { margin: 0; font-size: 26px; letter-spacing: -.04em; font-weight: 570; }
 .look-thumb { width: 68px; height: 76px; border-radius: 8px; background: linear-gradient(155deg,#91a8a0 0 40%,#5a6559 41% 65%,#7c735c 66%); }
 .look-option.is-active { color: #ffd51f; }
 .look-option.is-active .look-thumb { outline: 2px solid #ffd51f; outline-offset: 3px; }
+.frame-feedback {
+  display: flex;
+  min-width: 0;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: #c9c8c0;
+  font-size: 12px;
+}
+.feedback-votes { display: flex; align-items: center; gap: var(--space-2); }
+.feedback-button {
+  display: inline-flex;
+  min-width: 48px;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: 0 8px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 20px;
+  background: #171717;
+  color: #eee;
+  font-size: 12px;
+}
+.feedback-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.feedback-button[aria-pressed="true"] { border-color: #ffd51f; color: #ffd51f; }
+.feedback-button:disabled { opacity: .7; }
 .edit-choice { min-height: 40px; padding: 0 15px; border: 1px solid rgba(255,255,255,.16); border-radius: 22px; background: #171717; color: #eee; }
 .edit-choice.is-active { border-color: #ffd51f; color: #ffd51f; }
 .frame-choice { display: grid; min-width: 76px; gap: var(--space-2); justify-items: center; padding: 8px; border-color: transparent; background: transparent; color: #aaa9a1; font-size: 11px; }
@@ -714,7 +742,7 @@ h2 { margin: 0; font-size: 26px; letter-spacing: -.04em; font-weight: 570; }
   .edit-preview { max-height: 42dvh; }
 }
 @supports (corner-shape: squircle) {
-  .camera-control, .zoom-choice, .look-thumb, .edit-choice, .edit-tab, .save-edit { corner-shape: squircle; }
+  .camera-control, .zoom-choice, .look-thumb, .edit-choice, .edit-tab, .save-edit, .feedback-button { corner-shape: squircle; }
 }
 
 /* Narrow-layout containment and shared feedback. */
