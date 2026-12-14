@@ -412,7 +412,7 @@ h2 { margin: 0; font-size: 26px; letter-spacing: -.04em; font-weight: 570; }
 }
 .icon-button:active { transform: scale(.96); }
 .settings-sheet label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 550; }
-.settings-sheet input {
+#keyInput {
   width: 100%;
   min-height: 48px;
   padding: 0 14px;
@@ -422,7 +422,7 @@ h2 { margin: 0; font-size: 26px; letter-spacing: -.04em; font-weight: 570; }
   color: var(--ink);
   font-size: 14px;
 }
-.settings-sheet input::placeholder { color: rgba(255,255,255,.45); }
+#keyInput::placeholder { color: rgba(255,255,255,.45); }
 .privacy-note { color: #bcbab1; font-size: 12px; line-height: 1.5; }
 .sheet-actions { display: flex; align-items: center; gap: var(--space-4); margin: 18px 0; }
 .save-button { min-height: 44px; padding: 0 17px; }
@@ -465,7 +465,7 @@ h2 { margin: 0; font-size: 26px; letter-spacing: -.04em; font-weight: 570; }
   .scan-button,
   .camera-mark,
   dialog,
-  .settings-sheet input {
+  #keyInput {
     corner-shape: squircle;
   }
   .study-image { border-radius: 14px; }
@@ -476,7 +476,7 @@ h2 { margin: 0; font-size: 26px; letter-spacing: -.04em; font-weight: 570; }
   .camera-mark { border-radius: 4px; }
   .camera-mark::before { corner-shape: squircle; }
   dialog { border-radius: 30px; }
-  .settings-sheet input { border-radius: 17px; }
+  #keyInput { border-radius: 17px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -750,4 +750,18 @@ h2 { margin: 0; font-size: 26px; letter-spacing: -.04em; font-weight: 570; }
 }
 @media (prefers-reduced-motion: reduce) {
   .camera.is-capturing::after { display: none; animation: none; }
+}
+.settings-sheet .remember-key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  cursor: pointer;
+}
+.settings-sheet .remember-key input {
+  width: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: #ffd51f;
 }

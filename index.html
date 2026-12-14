@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23222320'/%3E%3Cpath d='M15 15h13M15 15v13m34-13H36m13 0v13M15 49h13M15 49V36m34 13H36m13 0V36' fill='none' stroke='%23ffd51f' stroke-width='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <main class="camera" aria-label="Frame camera">
@@ -140,7 +140,9 @@
       </div>
       <label for="keyInput">OpenRouter API key</label>
       <input id="keyInput" type="password" placeholder="Paste your key" autocomplete="off" spellcheck="false">
-      <p class="privacy-note">Your key stays in this browser session and is sent with scan requests to OpenRouter. The routed model provider receives the image; free model availability can change.</p>
+      <label class="remember-key"><input id="rememberKey" type="checkbox"><span>Remember on this device</span></label>
+      <p class="privacy-note">Unchecked keys stay in this browser session. When enabled, the key is saved only in this browser on this device; anyone with access to your unlocked browser may use it. It is never stored on this website's server.</p>
+      <p class="privacy-note">The key is sent to OpenRouter only when you scan. The routed model provider receives the image; free model availability can change.</p>
       <div class="sheet-actions">
         <button class="save-button" id="keySave" type="button">Save key</button>
         <button class="text-button" id="keyClear" type="button">Clear</button>
@@ -149,6 +151,6 @@
     </form>
   </dialog>
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

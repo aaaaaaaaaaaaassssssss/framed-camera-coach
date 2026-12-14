@@ -2,6 +2,17 @@
 
 const $ = (id) => document.getElementById(id);
 const camera = document.querySelector(".camera");
+function restoreKey() {
+  try {
+    const key = localStorage.getItem("framed_key");
+    if (key) return key;
+  } catch {}
+  try {
+    return sessionStorage.getItem("framed_key") || "";
+  } catch {
+    return "";
+  }
+}
 const state = {
   stream: null,
   video: $("cam"),
@@ -12,7 +23,7 @@ const state = {
   rect: null,
   manualRect: null,
   drawMode: false,
-  key: sessionStorage.getItem("framed_key") || "",
+  key: restoreKey(),
   advice: "",
   facingMode: "environment",
   aspectRatio: "3:4",
@@ -140,6 +151,39 @@ function drawRects() {
   if (state.rect) {
     const rect = rectToDisplay(state.rect);
     if (rect) {
+      const origin = { x: width / 2, y: height / 2 };
+      const target = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      const dx = target.x - origin.x;
+      const dy = target.y - origin.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > 24) {
+        const originInside = origin.x >= rect.x && origin.x <= rect.x + rect.width &&
+          origin.y >= rect.y && origin.y <= rect.y + rect.height;
+        const edge = Math.min(
+          dx ? rect.width / 2 / Math.abs(dx) : Infinity,
+          dy ? rect.height / 2 / Math.abs(dy) : Infinity,
+        );
+        const end = originInside ? target : { x: origin.x + dx * edge, y: origin.y + dy * edge };
+        const start = { x: origin.x + dx / distance * 13, y: origin.y + dy / distance * 13 };
+        const angle = Math.atan2(dy, dx);
+        state.ctx.save();
+        state.ctx.strokeStyle = "#ffd51f";
+        state.ctx.fillStyle = "#ffd51f";
+        state.ctx.lineWidth = 2;
+        state.ctx.setLineDash([6, 6]);
+        state.ctx.beginPath();
+        state.ctx.moveTo(start.x, start.y);
+        state.ctx.lineTo(end.x, end.y);
+        state.ctx.stroke();
+        state.ctx.setLineDash([]);
+        state.ctx.beginPath();
+        state.ctx.moveTo(end.x, end.y);
+        state.ctx.lineTo(end.x - 8 * Math.cos(angle - .55), end.y - 8 * Math.sin(angle - .55));
+        state.ctx.lineTo(end.x - 8 * Math.cos(angle + .55), end.y - 8 * Math.sin(angle + .55));
+        state.ctx.closePath();
+        state.ctx.fill();
+        state.ctx.restore();
+      }
       state.ctx.save();
       state.ctx.strokeStyle = "#ffd51f";
       state.ctx.lineWidth = 2;
@@ -342,7 +386,7 @@ async function scan() {
     state.advice = parsed.advice;
     state.manualRect = null;
     drawRects();
-    setStatus(parsed.advice || "Frame suggested. Move until the scene sits inside the guide.");
+    setStatus(`${parsed.advice ? `${parsed.advice} ` : ""}Aim the subject inside the yellow frame, then capture.`);
   } catch (error) {
     setStatus(error?.message || "Scan failed. Check your connection and try again.");
   } finally {
@@ -468,10 +512,14 @@ $("captureBtn").addEventListener("click", async () => {
     camera.classList.add("is-capturing");
     setTimeout(() => camera.classList.remove("is-capturing"), 170);
   }
-  const crop = viewfinderCrop();
+  const crop = state.rect
+    ? { x: state.rect.x * state.frameW, y: state.rect.y * state.frameH, width: state.rect.width * state.frameW, height: state.rect.height * state.frameH }
+    : state.manualRect
+      ? manualRectToImage(state.manualRect)
+      : viewfinderCrop();
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(crop.width * 2);
-  canvas.height = Math.round(crop.height * 2);
+  canvas.width = Math.round(crop.width);
+  canvas.height = Math.round(crop.height);
   canvas.getContext("2d").drawImage(state.video, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
   state.photo = canvas.toDataURL("image/jpeg", 0.94);
   state.edit = { look: "original", brightness: 100, contrast: 100, warmth: 0, effect: "none", frame: "none" };
@@ -581,19 +629,42 @@ $("editBack").addEventListener("click", () => { $("editScreen").hidden = true; c
 $("discardEdit").addEventListener("click", () => { $("editScreen").hidden = true; camera.classList.remove("is-editing"); setStatus("Ready for another shot."); });
 $("settingsBtn").addEventListener("click", () => {
   $("keyInput").value = state.key;
+  try {
+    $("rememberKey").checked = Boolean(localStorage.getItem("framed_key"));
+  } catch {
+    $("rememberKey").checked = false;
+  }
   $("settingsPanel").showModal();
 });
 $("keySave").addEventListener("click", () => {
   const key = $("keyInput").value.trim();
   if (!key) { setStatus("Paste an OpenRouter key first."); return; }
+  const remember = $("rememberKey").checked;
+  try {
+    if (remember) {
+      localStorage.setItem("framed_key", key);
+      sessionStorage.removeItem("framed_key");
+    } else {
+      localStorage.removeItem("framed_key");
+      sessionStorage.setItem("framed_key", key);
+    }
+  } catch {
+    setStatus("This browser blocked key storage. Check its storage/privacy settings.");
+    return;
+  }
   state.key = key;
-  sessionStorage.setItem("framed_key", key);
   $("settingsPanel").close();
-  setStatus("Key saved for this browser session.");
+  setStatus(remember ? "Key remembered on this device." : "Key saved for this browser session.");
 });
 $("keyClear").addEventListener("click", () => {
+  try {
+    localStorage.removeItem("framed_key");
+    sessionStorage.removeItem("framed_key");
+  } catch {
+    setStatus("This browser blocked key removal. Check its storage/privacy settings.");
+    return;
+  }
   state.key = "";
-  sessionStorage.removeItem("framed_key");
   $("keyInput").value = "";
   $("settingsPanel").close();
   setStatus("Key cleared.");
